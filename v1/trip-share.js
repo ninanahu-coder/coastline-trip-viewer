@@ -1,0 +1,272 @@
+(function (global) {
+  'use strict';
+
+  var MAX_LEN = 24000;
+  var MAX_CARS = 3;
+  var MAX_DAYS = 365;
+
+  /* ---------- 基础工具 ---------- */
+
+  function daysBetween(startIso, endIso) {
+    var a = startIso.split('-').map(Number);
+    var b = endIso.split('-').map(Number);
+    var ta = Date.UTC(a[0], a[1] - 1, a[2]);
+    var tb = Date.UTC(b[0], b[1] - 1, b[2]);
+    return Math.round((tb - ta) / 86400000);
+  }
+
+  function isShortString(s, max) {
+    return typeof s === 'string' && s.trim().length > 0 && s.length <= max;
+  }
+
+  function parseFeeCents(raw) {
+    if (typeof raw !== 'string') return null;
+    var res = global.coastRentalBudget.parseCents(raw);
+    if (!res || !res.ok) return null;
+    return res.cents;
+  }
+
+  /* ---------- normalize ---------- */
+
+  function normalize(x) {
+    if (!x || typeof x !== 'object') return null;
+    if (x.v !== 1) return null;
+
+    if (!global.coastRentalBudget.isValidYmd(x.start) || !global.coastRentalBudget.isValidYmd(x.end)) return null;
+    var days = daysBetween(x.start, x.end);
+    if (!(days >= 1 && days <= MAX_DAYS)) return null;
+
+    var people = x.people;
+    if (!global.coastRentalBudget || typeof global.coastRentalBudget.validatePeople !== 'function') return null;
+    var pv = global.coastRentalBudget.validatePeople(people, null);
+    if (!pv || !pv.ok) return null;
+
+
+    if (!Array.isArray(x.cars) || x.cars.length < 1 || x.cars.length > MAX_CARS) return null;
+
+    var seenIds = Object.create(null);
+    var cars = [];
+
+    for (var i = 0; i < x.cars.length; i++) {
+      var car = x.cars[i];
+      if (!car || typeof car !== 'object') return null;
+
+      if (!isShortString(car.id, 180) || seenIds[car.id]) return null;
+      seenIds[car.id] = true;
+
+      if (!isShortString(car.name, 160)) return null;
+
+      if (!Number.isFinite(car.daily) || car.daily <= 0 || car.daily > 10000000) return null;
+
+      var seats = car.seats;
+      if (seats !== null && !(Number.isInteger(seats) && seats > 0)) return null;
+
+      if (typeof car.available !== 'boolean') return null;
+
+      var fees = car.fees;
+      if (!fees || typeof fees !== 'object') return null;
+
+      var dailyCents = parseFeeCents(fees.daily);
+      var oneOffCents = parseFeeCents(fees.oneOff);
+      var capCents = parseFeeCents(fees.cap);
+      if (dailyCents === null || oneOffCents === null || capCents === null) return null;
+
+      cars.push({
+        id: car.id,
+        name: car.name,
+        daily: car.daily,
+        seats: seats,
+        available: car.available,
+        fees: {
+          daily: fees.daily,
+          oneOff: fees.oneOff,
+          cap: fees.cap
+        }
+      });
+    }
+
+    return {
+      v: 1,
+      start: x.start,
+      end: x.end,
+      people: String(pv.people),
+      cars: cars
+    };
+  }
+
+  /* ---------- encode / decode ---------- */
+
+  function encode(x) {
+    var n = normalize(x);
+    if (!n) throw new Error('请检查同行人数及每辆车的额外费用。');
+    var fragment = '#trip=' + encodeURIComponent(JSON.stringify(n));
+    if (fragment.length > MAX_LEN) throw new Error('行程数据过长，请检查输入后再分享。');
+    return fragment;
+  }
+
+  function decode(hash) {
+    if (typeof hash !== 'string') return null;
+    var idx = hash.indexOf('#trip=');
+    if (idx !== 0) return null;
+    var raw = hash.slice(idx + 6);
+    if (hash.length > MAX_LEN) return null;
+    var json;
+    try {
+      json = decodeURIComponent(raw);
+    } catch (err) {
+      return null;
+    }
+    if (json.length > MAX_LEN) return null;
+    var parsed;
+    try {
+      parsed = JSON.parse(json);
+    } catch (err) {
+      return null;
+    }
+    return normalize(parsed);
+  }
+
+  /* ---------- 预算计算 ---------- */
+
+  function computeBudgets(trip) {
+    var days = daysBetween(trip.start, trip.end);
+    var people = Number(trip.people);
+    var out = [];
+
+    for (var i = 0; i < trip.cars.length; i++) {
+      var car = trip.cars[i];
+      var fees = car.fees;
+
+      var dailyFee = parseFeeCents(fees.daily) / 100;
+      var oneOff = parseFeeCents(fees.oneOff) / 100;
+      var cap = fees.cap.trim() === '' ? null : parseFeeCents(fees.cap) / 100;
+
+      var result = global.coastRentalBudget.calculate({
+        days: days,
+        baseCost: car.daily * days,
+        people: people,
+        daily: dailyFee,
+        oneOff: oneOff,
+        cap: cap
+      });
+
+      out.push({
+        car: car,
+        total: Math.round(result.total * 100),
+        extras: Math.round(result.extras * 100),
+        each: Math.round(result.each * 100),
+        dailyFee: dailyFee,
+        oneOff: oneOff,
+        cap: cap,
+        usable: car.available && (car.seats === null || car.seats >= people)
+      });
+    }
+
+    return { days: days, people: people, rows: out };
+  }
+
+  function money(cents) {
+    return global.coastRentalBudget.money(cents);
+  }
+
+  /* ---------- 渲染 ---------- */
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = String(text);
+    return node;
+  }
+
+  function render(container, trip) {
+    if (!container) return;
+    container.textContent = '';
+
+    var norm = normalize(trip);
+    if (!norm) {
+      throw new Error('行程链接无效');
+    }
+
+    var calc = computeBudgets(norm);
+
+    var head = el('div', 'share-head');
+    head.appendChild(el('p', 'share-dates',
+      norm.start + ' → ' + norm.end + '（' + calc.days + ' 天，' + calc.people + ' 人）'));
+    container.appendChild(head);
+
+    var usable = calc.rows.filter(function (r) { return r.usable; });
+    var minEach = null;
+    for (var i = 0; i < usable.length; i++) {
+      if (minEach === null || usable[i].each < minEach) minEach = usable[i].each;
+    }
+    var showRank = usable.length > 1;
+
+    for (var j = 0; j < calc.rows.length; j++) {
+      var row = calc.rows[j];
+      var car = row.car;
+
+      var art = el('article', 'share-car');
+      art.setAttribute('data-share-car', car.id);
+
+      var title = el('div', 'share-car-title');
+      title.appendChild(el('h2', 'share-name', car.name));
+      art.appendChild(title);
+
+      if (!car.available) {
+        art.appendChild(el('p', 'share-note', '分享时该档期不可租。'));
+        container.appendChild(art);
+        continue;
+      }
+
+      if (car.seats !== null && car.seats < calc.people) {
+        art.appendChild(el('p', 'share-note',
+          '这辆车只有 ' + car.seats + ' 个座位，坐不下 ' + calc.people + ' 人。'));
+        container.appendChild(art);
+        continue;
+      }
+
+      var summary = el('div', 'share-each');
+      summary.appendChild(el('span', 'share-each-label', '人均 '));
+      summary.appendChild(el('span', 'share-each-value', money(row.each)));
+      art.appendChild(summary);
+
+      if (showRank) {
+        var rank = el('p', 'share-gap');
+        if (row.each === minEach) {
+          var tied = usable.filter(function (r) { return r.each === minEach; }).length > 1;
+          rank.textContent = tied ? '同为最低' : '人均最低';
+        } else {
+          var gap = row.each - minEach;
+          rank.textContent = '每人多 ' + money(gap);
+        }
+        art.appendChild(rank);
+      }
+
+      if (car.seats === null) art.appendChild(el('p', 'share-note', '座位数待核实'));
+      art.appendChild(el('p', 'share-totals', '行程合计 ' + money(row.total) + '　·　含额外费用 ' + money(row.extras)));
+      var details = el('details', 'share-breakdown');
+      details.appendChild(el('summary', 'share-breakdown-summary', '费用明细'));
+
+      var baseCents = Math.round(car.daily * calc.days * 100);
+      var list = el('ul', 'share-breakdown-list');
+      list.appendChild(el('li', 'share-line-base', '基础租金（' + car.daily + ' × ' + calc.days + ' 天）：' + money(baseCents)));
+      list.appendChild(el('li', 'share-line-daily', '每日附加费：' + money(Math.round(row.dailyFee * 100))));
+      list.appendChild(el('li', 'share-line-oneoff', '一次性费用：' + money(Math.round(row.oneOff * 100))));
+      list.appendChild(el('li', 'share-line-cap', '封顶：' + (row.cap === null ? '不封顶' : money(Math.round(row.cap * 100)))));
+      details.appendChild(list);
+
+      art.appendChild(details);
+      container.appendChild(art);
+    }
+  }
+
+  global.coastTripShare = {
+    encode: encode,
+    decode: decode,
+    render: render
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = global.coastTripShare;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
