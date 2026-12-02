@@ -21,3 +21,31 @@ h1 { font-size:clamp(25px,4vw,36px); }
 .share-breakdown summary { cursor:pointer; padding:12px 0 6px; min-height:44px; }
 .share-breakdown-list { margin:4px 0; padding-left:1.1rem; line-height:1.8; font-variant-numeric:tabular-nums; }
 :focus-visible { outline:2px solid #0057b7; outline-offset:2px; }
+
+#tripEditor { display:grid; gap:12px; min-width:0; padding:clamp(14px,3vw,22px); background:white; border:1px solid #cbd8e5; border-radius:10px; }
+#tripEditor [hidden] { display:none; }
+#tripEditor :where(input,select,button) { box-sizing:border-box; min-height:44px; font:inherit; font-size:16px; }
+#tripEditor :where(input,select) { min-width:0; max-width:100%; border:1px solid #95a9bb; border-radius:6px; padding:6px 10px; color:inherit; background:white; }
+#editPeople { width:5.5rem; }
+#tripEditor :where(input,select)[aria-invalid="true"] { border-color:#a43921; }
+#tripEditor details { border-block:1px solid #d7e1eb; }
+#tripEditor details>summary { min-height:44px; padding:12px 0; color:#124c7e; cursor:pointer; font-weight:650; }
+#tripEditor fieldset { min-inline-size:0; margin:8px 0; padding:0; border:0; }
+#tripEditor legend { padding:0; font-weight:650; }
+#tripEditor button { padding:8px 16px; background:#0757a2; color:white; border:0; border-radius:6px; cursor:pointer; font-weight:650; justify-self:start; }
+#tripEditor button:disabled { background:#e4ebf2; color:#536574; cursor:default; }
+#tripEditor [role=status]:empty { display:none; }
+#forkUrl { width:100%; }
+#shareResults { display:grid; gap:12px; min-width:0; }
+.trip-edit-preview { margin:8px 0 12px; padding:8px 12px; border-radius:6px; background:#eff5fb; color:#104677; font-weight:650; font-variant-numeric:tabular-nums; }
+.trip-edit-preview:empty { display:none; }
+.trip-editor-title { font-size:18px; }
+.trip-editor .trip-field, .trip-fee-picker { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; }
+.trip-fee-picker { margin:0 0 10px; }
+.trip-fee-picker select { flex:1 1 145px; }
+.trip-fee-group .trip-field { display:grid; grid-template-columns:minmax(90px,1fr) minmax(80px,7rem); margin:6px 0; }
+.trip-fee-group .trip-field input { width:100%; }
+.trip-hint, .trip-status { font-size:14px; color:#495d70; line-height:1.5; }
+.trip-fork-output:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; margin:10px 0; }
+.trip-fork-output .trip-label { grid-column:1/-1; }
+.trip-status:not(:empty) { margin-top:6px; }
