@@ -19,6 +19,42 @@
     return typeof s === 'string' && s.trim().length > 0 && s.length <= max;
   }
 
+  /**
+   * 共用日期区间校验（UI 与 normalize 共用同一套算法，避免多套日期规则）。
+   * 规则：合法日历日（UTC）、还车晚于取车、1..365 自然日；不限制过去的日期。
+   * 返回 { ok: true, days } 或 { ok: false, message }。
+   */
+  function dateRange(start, end) {
+    var res = { ok: false, message: '', days: 0 };
+    var isValid = global.coastRentalBudget && typeof global.coastRentalBudget.isValidYmd === 'function'
+      ? global.coastRentalBudget.isValidYmd
+      : null;
+    if (!isValid) {
+      res.message = '日期校验不可用';
+      return res;
+    }
+    if (!isValid(start)) {
+      res.message = '取车日期不是有效日期';
+      return res;
+    }
+    if (!isValid(end)) {
+      res.message = '还车日期不是有效日期';
+      return res;
+    }
+    var days = daysBetween(start, end);
+    if (!(days >= 1)) {
+      res.message = '还车日期需晚于取车日期';
+      return res;
+    }
+    if (days > MAX_DAYS) {
+      res.message = '租期最长 ' + MAX_DAYS + ' 天';
+      return res;
+    }
+    res.ok = true;
+    res.days = days;
+    return res;
+  }
+
   function parseFeeCents(raw) {
     if (typeof raw !== 'string') return null;
     var res = global.coastRentalBudget.parseCents(raw);
@@ -32,9 +68,8 @@
     if (!x || typeof x !== 'object') return null;
     if (x.v !== 1) return null;
 
-    if (!global.coastRentalBudget.isValidYmd(x.start) || !global.coastRentalBudget.isValidYmd(x.end)) return null;
-    var days = daysBetween(x.start, x.end);
-    if (!(days >= 1 && days <= MAX_DAYS)) return null;
+    var range = dateRange(x.start, x.end);
+    if (!range.ok) return null;
 
     var people = x.people;
     if (!global.coastRentalBudget || typeof global.coastRentalBudget.validatePeople !== 'function') return null;
@@ -85,13 +120,25 @@
       });
     }
 
-    return {
+    var out = {
       v: 1,
       start: x.start,
       end: x.end,
       people: String(pv.people),
       cars: cars
     };
+
+    /* 可选扩展：最初查档的档期。仅当试算档期确实不同于源档期时才写入，
+       且写入前严格校验；v1 旧链接没有该字段，解码后仍保持原样。 */
+    if (x.sourceDates !== undefined) {
+      var sd = x.sourceDates;
+      if (!sd || !dateRange(sd.start, sd.end).ok) return null;
+      if (sd.start !== x.start || sd.end !== x.end) {
+        out.sourceDates = { start: sd.start, end: sd.end };
+      }
+    }
+
+    return out;
   }
 
   /* ---------- encode / decode ---------- */
@@ -150,6 +197,8 @@
         cap: cap
       });
 
+      var seatsOk = (car.seats === null || car.seats >= people);
+
       out.push({
         car: car,
         total: Math.round(result.total * 100),
@@ -158,7 +207,9 @@
         dailyFee: dailyFee,
         oneOff: oneOff,
         cap: cap,
-        usable: car.available && (car.seats === null || car.seats >= people)
+        seatsOk: seatsOk,
+        /* 改期时只看座位，不再套用源档期的可租判断 */
+        usable: seatsOk && (car.available || Boolean(trip.sourceDates))
       });
     }
 
@@ -187,6 +238,7 @@
       throw new Error('行程链接无效');
     }
 
+    var changed = Boolean(norm.sourceDates);
     var calc = computeBudgets(norm);
 
     var head = el('div', 'share-head');
@@ -212,13 +264,13 @@
       title.appendChild(el('h2', 'share-name', car.name));
       art.appendChild(title);
 
-      if (!car.available) {
+      if (!car.available && !changed) {
         art.appendChild(el('p', 'share-note', '分享时该档期不可租。'));
         container.appendChild(art);
         continue;
       }
 
-      if (car.seats !== null && car.seats < calc.people) {
+      if (!row.seatsOk) {
         art.appendChild(el('p', 'share-note',
           '这辆车只有 ' + car.seats + ' 个座位，坐不下 ' + calc.people + ' 人。'));
         container.appendChild(art);
@@ -243,6 +295,10 @@
       }
 
       if (car.seats === null) art.appendChild(el('p', 'share-note', '座位数待核实'));
+      if (changed) {
+        art.appendChild(el('p', 'share-note share-period-pending',
+          '新档期待确认'));
+      }
       art.appendChild(el('p', 'share-totals', '行程合计 ' + money(row.total) + '　·　含额外费用 ' + money(row.extras)));
       var details = el('details', 'share-breakdown');
       details.appendChild(el('summary', 'share-breakdown-summary', '费用明细'));
@@ -263,7 +319,8 @@
   global.coastTripShare = {
     encode: encode,
     decode: decode,
-    render: render
+    render: render,
+    dateRange: dateRange
   };
 
   if (typeof module !== 'undefined' && module.exports) {

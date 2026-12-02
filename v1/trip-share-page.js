@@ -26,8 +26,42 @@
     var editor = el('section', 'trip-editor');
     editor.id = 'tripEditor';
 
+    /* 最初查档的档期：解码后始终保留，即使后续改期或再分享也不变 */
+    var sourceDates = draft.sourceDates || { start: draft.start, end: draft.end };
+    draft.sourceDates = sourceDates;
+
     // 同行人数
     editor.appendChild(el('h2', 'trip-editor-title', '试算我的预算'));
+
+    // 取车 / 还车日期
+    var dateRow = el('div', 'trip-date-row');
+    var startBox = el('div', 'trip-date-field');
+    var startLabel = el('label', 'trip-label', '取车日期');
+    startLabel.setAttribute('for', 'editStart');
+    var startInput = el('input', 'trip-input');
+    startInput.id = 'editStart';
+    startInput.type = 'date';
+    startInput.value = draft.start;
+    startBox.appendChild(startLabel);
+    startBox.appendChild(startInput);
+    dateRow.appendChild(startBox);
+
+    var endBox = el('div', 'trip-date-field');
+    var endLabel = el('label', 'trip-label', '还车日期');
+    endLabel.setAttribute('for', 'editEnd');
+    var endInput = el('input', 'trip-input');
+    endInput.id = 'editEnd';
+    endInput.type = 'date';
+    endInput.value = draft.end;
+    endBox.appendChild(endLabel);
+    endBox.appendChild(endInput);
+    dateRow.appendChild(endBox);
+
+    editor.appendChild(dateRow);
+
+    var dateNote = el('p', 'trip-hint trip-date-note');
+    editor.appendChild(dateNote);
+
     var peopleField = el('div', 'trip-field');
     var peopleLabel = el('label', 'trip-label', '同行人数');
     peopleLabel.setAttribute('for', 'editPeople');
@@ -141,6 +175,17 @@
       refresh();
     });
 
+    function onDateChange() {
+      draft.start = startInput.value;
+      draft.end = endInput.value;
+      refresh();
+    }
+
+    startInput.addEventListener('input', onDateChange);
+    endInput.addEventListener('input', onDateChange);
+    startInput.addEventListener('change', onDateChange);
+    endInput.addEventListener('change', onDateChange);
+
     feeInputs.forEach(function (entry) {
       entry.input.addEventListener('input', function () {
         entry.car.fees[entry.key] = entry.input.value;
@@ -169,10 +214,35 @@
       status.textContent = '';
 
       var firstError = null;
+
+      /* 日期校验（共用 trip-share.dateRange，与 normalize 同一套规则） */
+      var dateRes = share.dateRange(draft.start, draft.end);
+      if (!dateRes.ok) {
+        startInput.setAttribute('aria-invalid', 'true');
+        endInput.setAttribute('aria-invalid', 'true');
+        firstError = '取还车日期：' + (dateRes.message || '填写有误');
+        dateNote.textContent = '';
+        results.replaceChildren();
+        preview.textContent = '';
+        forkBtn.disabled = true;
+        status.textContent = firstError;
+        return;
+      }
+      startInput.removeAttribute('aria-invalid');
+      endInput.removeAttribute('aria-invalid');
+
+      if (draft.start !== sourceDates.start || draft.end !== sourceDates.end) {
+        dateNote.textContent = '共 ' + dateRes.days + ' 天，按分享时的日租价估算。请向出租方确认新档期和报价。';
+      } else {
+        dateNote.textContent = '共 ' + dateRes.days + ' 天，还车日不计费。';
+      }
+
       var peopleRes = budget.validatePeople(draft.people, null);
       if (!peopleRes.ok) {
         peopleInput.setAttribute('aria-invalid', 'true');
-        firstError = '同行人数：' + (peopleRes.message || '填写有误');
+        if (!firstError) {
+          firstError = '同行人数：' + (peopleRes.message || '填写有误');
+        }
       } else {
         peopleInput.removeAttribute('aria-invalid');
       }
