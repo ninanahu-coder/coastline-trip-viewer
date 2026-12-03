@@ -432,18 +432,34 @@
         : '按当前人数和档期，没有可供比较的车辆。';
       if (!state.cheapest) return;
       var minimum = (state.cheapest.each / 100).toFixed(2);
-      if (!budget.parseCents(minimum).ok) return;
+      if (budget.parseCents(minimum).ok) {
+        var adjust = el('button', 'share-filter-adjust', '将每人上限调至 ' + budget.money(state.cheapest.each));
+        adjust.id = 'useMinimumBudget';
+        adjust.type = 'button';
+        adjust.addEventListener('click', function () {
+          previousLimit = budgetInput.value;
+          budgetInput.value = minimum;
+          onManualEdit();
+          filterInput.focus({preventScroll: true});
+        });
+        filterEmpty.appendChild(adjust);
+      }
 
-      var adjust = el('button', 'share-filter-adjust', '将每人上限调至 ' + budget.money(state.cheapest.each));
-      adjust.id = 'useMinimumBudget';
-      adjust.type = 'button';
-      adjust.addEventListener('click', function () {
-        previousLimit = budgetInput.value;
-        budgetInput.value = minimum;
-        onManualEdit();
-        filterInput.focus({preventScroll: true});
-      });
-      filterEmpty.appendChild(adjust);
+      var shorter = share.latestAffordableReturn(draft);
+      if (shorter) {
+        var shortNote = el('p', 'share-shorter-note', '预算内最长可试算 ' + shorter.days +
+          ' 天，' + shorter.row.car.name + ' 预计每人 ' + budget.money(shorter.row.each) + '。');
+        var shorten = el('button', 'share-filter-adjust share-filter-alternative', '试算 ' + shorter.end + ' 还车');
+        shorten.id = 'useShorterRental';
+        shorten.type = 'button';
+        shorten.addEventListener('click', function () {
+          endInput.value = shorter.end;
+          onManualEdit();
+          filterInput.focus({preventScroll: true});
+        });
+        filterEmpty.appendChild(shortNote);
+        filterEmpty.appendChild(shorten);
+      }
     }
 
     filterInput.addEventListener('change', applyFilter);

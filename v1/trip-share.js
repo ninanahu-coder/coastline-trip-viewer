@@ -247,6 +247,26 @@
 
   /* ---------- 预算内筛选 ---------- */
 
+  function latestAffordableReturn(trip) {
+    var trial = normalize(trip);
+    if (!trial || trial.budgetLimit === undefined) return null;
+    var sourceDates = trip.sourceDates || { start: trip.start, end: trip.end };
+    var end = new Date(trip.end + 'T00:00:00Z');
+    // At the original dates availability can differ, so check each shorter period in order.
+    for (var days = daysBetween(trip.start, trip.end) - 1; days > 0; days--) {
+      end.setUTCDate(end.getUTCDate() - 1);
+      trial.end = end.toISOString().slice(0, 10);
+      trial.sourceDates = trial.start === sourceDates.start && trial.end === sourceDates.end ? null : sourceDates;
+      var rows = computeBudgets(trial).rows;
+      var cheapest = null;
+      rows.forEach(function (row) {
+        if (row.usable && row.balance >= 0 && (!cheapest || row.each < cheapest.each)) cheapest = row;
+      });
+      if (cheapest) return { end: trial.end, days: days, row: cheapest };
+    }
+    return null;
+  }
+
   function applyBudgetFilter(container, calc, enabled) {
     // render emits one card per row, in the same order, including unavailable cars.
     var cards = container.querySelectorAll('[data-share-car]');
@@ -410,7 +430,8 @@
     decode: decode,
     render: render,
     dateRange: dateRange,
-    applyBudgetFilter: applyBudgetFilter
+    applyBudgetFilter: applyBudgetFilter,
+    latestAffordableReturn: latestAffordableReturn
   };
 
   if (typeof module !== 'undefined' && module.exports) {
