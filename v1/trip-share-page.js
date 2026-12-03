@@ -227,6 +227,10 @@
     filterBar.appendChild(filterInput);
     filterBar.appendChild(filterLabel);
     filterBar.appendChild(filterCount);
+    var undoLimitBtn = el('button', 'share-filter-undo');
+    undoLimitBtn.type = 'button';
+    undoLimitBtn.hidden = true;
+    filterBar.appendChild(undoLimitBtn);
     results.appendChild(filterBar);
 
     /* 筛选开且无命中时的提示 */
@@ -249,6 +253,7 @@
     }));
     var receivedValues = fieldValues();
     var undoValues = null;
+    var previousLimit = null;
 
     function fieldValues() {
       return fields.map(function (field) { return field.value; });
@@ -263,7 +268,8 @@
       feeInputs.forEach(function (entry) { entry.car.fees[entry.key] = entry.input.value; });
     }
 
-    function onManualEdit() {
+    function onManualEdit(event) {
+      if (event && event.target === budgetInput) previousLimit = null;
       undoValues = null;
       syncDraftFromInputs();
       refresh();
@@ -274,6 +280,7 @@
     endInput.addEventListener('change', onManualEdit);
 
     restoreBtn.addEventListener('click', function () {
+      previousLimit = null;
       var undoing = undoValues !== null;
       var values = undoing ? undoValues : receivedValues;
       undoValues = undoing ? null : fieldValues();
@@ -302,6 +309,10 @@
     refresh();
 
     function refresh() {
+      undoLimitBtn.hidden = previousLimit === null;
+      if (previousLimit !== null) {
+        undoLimitBtn.textContent = '撤销调额，回到 ' + budget.money(budget.parseCents(previousLimit).cents);
+      }
       if (!draft.budgetLimit) filterInput.checked = false;
       restoreBtn.hidden = !undoValues && fields.every(function (field, index) {
         return field.value === receivedValues[index];
@@ -427,6 +438,7 @@
       adjust.id = 'useMinimumBudget';
       adjust.type = 'button';
       adjust.addEventListener('click', function () {
+        previousLimit = budgetInput.value;
         budgetInput.value = minimum;
         onManualEdit();
         filterInput.focus({preventScroll: true});
@@ -435,6 +447,12 @@
     }
 
     filterInput.addEventListener('change', applyFilter);
+    undoLimitBtn.addEventListener('click', function () {
+      budgetInput.value = previousLimit;
+      previousLimit = null;
+      onManualEdit();
+      filterInput.focus({preventScroll: true});
+    });
 
     function generate() {
       try {
