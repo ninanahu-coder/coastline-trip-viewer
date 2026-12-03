@@ -74,6 +74,20 @@
     peopleField.appendChild(peopleInput);
     editor.appendChild(peopleField);
 
+    // 每人预算上限（A$）：留空表示不限，填 0 表示零上限
+    var budgetField = el('div', 'trip-field');
+    var budgetLabel = el('label', 'trip-label', '每人预算上限（A$）');
+    budgetLabel.setAttribute('for', 'editBudgetLimit');
+    var budgetInput = el('input', 'trip-input');
+    budgetInput.id = 'editBudgetLimit';
+    budgetInput.type = 'text';
+    budgetInput.inputMode = 'decimal';
+    budgetInput.value = draft.budgetLimit || '';
+    budgetInput.placeholder = '不限';
+    budgetField.appendChild(budgetLabel);
+    budgetField.appendChild(budgetInput);
+    editor.appendChild(budgetField);
+
     // 各车费用
     var details = el('details', 'trip-fees');
     var summary = el('summary', 'trip-fees-summary', '调整各车费用');
@@ -201,7 +215,7 @@
     host.appendChild(results);
 
     // Order is fixed for the lifetime of this link, including the fees of hidden cars.
-    var fields = [startInput, endInput, peopleInput].concat(feeInputs.map(function (entry) {
+    var fields = [startInput, endInput, peopleInput, budgetInput].concat(feeInputs.map(function (entry) {
       return entry.input;
     }));
     var receivedValues = fieldValues();
@@ -215,6 +229,8 @@
       draft.start = startInput.value;
       draft.end = endInput.value;
       draft.people = peopleInput.value;
+      /* 上限留空表示不限：不写入字段，旧链接编码也不带该字段 */
+      draft.budgetLimit = budgetInput.value.trim();
       feeInputs.forEach(function (entry) { entry.car.fees[entry.key] = entry.input.value; });
     }
 
@@ -316,6 +332,14 @@
         }
       });
 
+      /* 每人预算上限：留空不限；其余交给 budget.parseCents 校验（与各车费用同一套规则） */
+      if (budget.parseCents(draft.budgetLimit).ok) {
+        budgetInput.removeAttribute('aria-invalid');
+      } else {
+        budgetInput.setAttribute('aria-invalid', 'true');
+        if (!firstError) firstError = '每人预算上限需为 0 至 A$10,000,000 的金额，最多两位小数。';
+      }
+
       if (firstError) {
         status.textContent = firstError;
         preview.textContent = '';
@@ -371,8 +395,11 @@
 
     function buildSummary() {
       var lines = ['租车预算估算 · ' + results.querySelector('.share-dates').textContent];
+      /* 头部上限只写一次 */
+      var limitNode = results.querySelector('.share-budget-limit');
+      if (limitNode) lines.push(limitNode.textContent);
       results.querySelectorAll('[data-share-car]').forEach(function (card) {
-        var fields = card.querySelectorAll('.share-each, .share-gap, .share-totals, .share-note, .share-period-delta-line, .share-period-delta-none');
+        var fields = card.querySelectorAll('.share-each, .share-gap, .share-totals, .share-note, .share-period-delta-line, .share-period-delta-none, .share-budget-balance');
         var values = Array.from(fields, function (field) { return field.textContent; });
         var name = card.querySelector('.share-name').textContent.replace(/\s+/g, ' ').trim();
         lines.push(name + '：' + values.join(' · '));

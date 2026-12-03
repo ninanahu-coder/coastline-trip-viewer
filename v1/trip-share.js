@@ -128,6 +128,17 @@
       cars: cars
     };
 
+    /* 可选扩展：每人预算上限（A$）。留空表示不限；0 是有效的零上限。
+       旧链接没有该字段，解码后仍保持原样；只有合法的金额才会写入。 */
+    if (x.budgetLimit !== undefined) {
+      if (typeof x.budgetLimit !== 'string') return null;
+      var limit = x.budgetLimit.trim();
+      if (limit) {
+        if (parseFeeCents(limit) === null) return null;
+        out.budgetLimit = limit;
+      }
+    }
+
     /* 可选扩展：最初查档的档期。仅当试算档期确实不同于源档期时才写入，
        且写入前严格校验；v1 旧链接没有该字段，解码后仍保持原样。 */
     if (x.sourceDates !== undefined) {
@@ -180,6 +191,9 @@
     var people = Number(trip.people);
     var out = [];
 
+    /* 每人预算上限：留空表示不限；0 是有效的零上限 */
+    var limitCents = trip.budgetLimit === undefined ? null : parseFeeCents(trip.budgetLimit);
+
     for (var i = 0; i < trip.cars.length; i++) {
       var car = trip.cars[i];
       var fees = car.fees;
@@ -199,21 +213,27 @@
 
       var seatsOk = (car.seats === null || car.seats >= people);
 
+      /* 各车人均已四舍五入到整数分，差额用同一口径计算 */
+      var eachCents = Math.round(result.each * 100);
+      var balance = limitCents === null ? null : limitCents - eachCents;
+
       out.push({
         car: car,
         total: Math.round(result.total * 100),
         extras: Math.round(result.extras * 100),
-        each: Math.round(result.each * 100),
+        each: eachCents,
         dailyFee: dailyFee,
         oneOff: oneOff,
         cap: cap,
         seatsOk: seatsOk,
+        limitCents: limitCents,
+        balance: balance,
         /* 改期时只看座位，不再套用源档期的可租判断 */
         usable: seatsOk && (car.available || Boolean(trip.sourceDates))
       });
     }
 
-    return { days: days, people: people, rows: out };
+    return { days: days, people: people, limitCents: limitCents, rows: out };
   }
 
   function money(cents) {
@@ -254,6 +274,11 @@
     var head = el('div', 'share-head');
     head.appendChild(el('p', 'share-dates',
       norm.start + ' → ' + norm.end + '（' + calc.days + ' 天，' + calc.people + ' 人）'));
+    /* 有效上限只在头部写一次，金额明确 */
+    if (calc.limitCents !== null) {
+      head.appendChild(el('p', 'share-budget-limit',
+        '每人预算上限 ' + money(calc.limitCents)));
+    }
     if (sourceCalc) {
       head.appendChild(el('p', 'share-period-explain',
         '原租期 ' + norm.sourceDates.start + ' → ' + norm.sourceDates.end +
@@ -307,6 +332,21 @@
           rank.textContent = '每人多 ' + money(gap);
         }
         art.appendChild(rank);
+      }
+
+      /* 每人余额：只在有有效上限且该车可估价时显示 */
+      if (row.limitCents !== null) {
+        var balanceText;
+        if (row.balance === 0) {
+          balanceText = '刚好用完预算';
+        } else if (row.balance > 0) {
+          balanceText = '每人剩余 ' + money(row.balance);
+        } else {
+          balanceText = '每人超出 ' + money(-row.balance);
+        }
+        var balanceLine = el('p', 'share-budget-balance', balanceText);
+        if (row.balance < 0) balanceLine.classList.add('over-limit');
+        art.appendChild(balanceLine);
       }
 
       if (car.seats === null) art.appendChild(el('p', 'share-note', '座位数待核实'));

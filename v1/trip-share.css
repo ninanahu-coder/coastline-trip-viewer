@@ -17,6 +17,10 @@ h1 { font-size:clamp(25px,4vw,36px); }
 .share-each { font-variant-numeric:tabular-nums; }
 .share-each-value { font-size:1.6rem; font-weight:750; }
 .share-gap { font-weight:650; color:#064e92; }
+/* 每人预算上限（头部）与每车余额 */
+.share-budget-limit { font-weight:650; color:#124c7e; font-variant-numeric:tabular-nums; }
+.share-budget-balance { font-weight:650; color:#124c7e; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.share-budget-balance.over-limit { color:#873d21; }
 .share-breakdown { border-top:1px solid #d9e2ec; margin-top:3px; }
 .share-breakdown summary { cursor:pointer; padding:12px 0 6px; min-height:44px; }
 .share-breakdown-list { margin:4px 0; padding-left:1.1rem; line-height:1.8; font-variant-numeric:tabular-nums; }
@@ -27,6 +31,7 @@ h1 { font-size:clamp(25px,4vw,36px); }
 #tripEditor :where(input,select,button) { box-sizing:border-box; min-height:44px; font:inherit; font-size:16px; }
 #tripEditor :where(input,select) { min-width:0; max-width:100%; border:1px solid #95a9bb; border-radius:6px; padding:6px 10px; color:inherit; background:white; }
 #editPeople { width:5.5rem; }
+#editBudgetLimit { width:8rem; }
 #tripEditor :where(input,select)[aria-invalid="true"] { border-color:#a43921; }
 #tripEditor details { border-block:1px solid #d7e1eb; }
 #tripEditor details>summary { min-height:44px; padding:12px 0; color:#124c7e; cursor:pointer; font-weight:650; }
