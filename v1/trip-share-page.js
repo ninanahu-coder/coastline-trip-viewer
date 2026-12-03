@@ -176,6 +176,11 @@
     /* 设备不支持原生分享时，退回为「复制预算摘要」 */
     shareBox.appendChild(shareSummaryBtn);
 
+    var budgetOnlyBtn = el('button', 'trip-btn');
+    budgetOnlyBtn.id = 'shareWithinBudget';
+    budgetOnlyBtn.type = 'button';
+    shareBox.appendChild(budgetOnlyBtn);
+
     var output = el('div', 'trip-fork-output');
     output.hidden = true;
     var urlLabel = el('label', 'trip-label', '你的分享链接');
@@ -255,6 +260,7 @@
 
     /* 筛选状态：默认关闭。不写 localStorage，也不改 URL。 */
     var currentCalculation = null;
+    var budgetCars = [];
 
     // Order is fixed for the lifetime of this link, including the fees of hidden cars.
     var fields = [startInput, endInput, peopleInput, budgetInput].concat(feeInputs.map(function (entry) {
@@ -313,7 +319,10 @@
 
     forkBtn.addEventListener('click', generate);
     copyBtn.addEventListener('click', copyUrl);
-    shareSummaryBtn.addEventListener('click', shareBudget);
+    shareSummaryBtn.addEventListener('click', function () { shareBudget(draft); });
+    budgetOnlyBtn.addEventListener('click', function () {
+      if (budgetCars.length) shareBudget(Object.assign({}, draft, {cars: budgetCars}));
+    });
 
     refresh();
 
@@ -330,6 +339,7 @@
       /* 每次编辑都让旧的分享反馈失效，避免异步回调写回过期内容 */
       revision += 1;
       shareSummaryBtn.disabled = true;
+      budgetOnlyBtn.disabled = true;
       output.hidden = true;
       urlInput.value = '';
       status.textContent = '';
@@ -402,7 +412,7 @@
       applyFilter();
       updatePreview();
       forkBtn.disabled = false;
-      shareSummaryBtn.disabled = false;
+      updateShareButtons();
     }
 
     function updatePreview() {
@@ -425,6 +435,8 @@
     }
 
     function clearFilterOutput() {
+      budgetCars = [];
+      budgetOnlyBtn.hidden = true;
       filterBar.hidden = true;
       filterEmpty.hidden = true;
       filterCount.textContent = '';
@@ -449,6 +461,10 @@
       }
       filterBar.hidden = false;
       var state = share.applyBudgetFilter(carList, currentCalculation, filterInput.checked);
+      budgetCars = state.cars;
+      budgetOnlyBtn.hidden = false;
+      var action = canNativeShare ? '只分享预算内车辆' : '只复制预算内车辆';
+      budgetOnlyBtn.textContent = action + '（' + state.hits + ' 辆）';
       filterCount.textContent = '预算内 ' + state.hits + ' / ' + state.total + ' 辆车';
       filterEmpty.hidden = !filterInput.checked || state.hits !== 0;
       if (filterEmpty.hidden) return;
@@ -497,7 +513,7 @@
 
     function generate() {
       try {
-        urlInput.value = currentPublicUrl();
+        urlInput.value = PUBLIC + share.encode(draft);
         output.hidden = false;
         status.textContent = '新链接已生成，可复制给同行人。';
       } catch (err) {
@@ -526,13 +542,15 @@
 
     /* ---------- 预算摘要（复用已渲染的 results 卡，不重复预算算法） ---------- */
 
-    function buildSummary() {
-      var lines = ['租车预算估算 · ' + results.querySelector('.share-dates').textContent];
+    function buildSummary(snapshot) {
+      // Render the outgoing snapshot using the same labels, rankings and amounts as the recipient.
+      var snapshotCards = document.createElement('div');
+      var calculation = share.render(snapshotCards, snapshot);
+      var lines = ['租车预算估算 · ' + snapshotCards.querySelector('.share-dates').textContent];
       /* 头部上限只写一次 */
-      var limitNode = results.querySelector('.share-budget-limit');
+      var limitNode = snapshotCards.querySelector('.share-budget-limit');
       if (limitNode) lines.push(limitNode.textContent);
-      // A forwarded link opens with all cars, independently of the sender's budget filter.
-      var pairs = share.chargeGaps(currentCalculation.rows.filter(function (row) { return row.usable; }));
+      var pairs = share.chargeGaps(calculation.rows.filter(function (row) { return row.usable; }));
       if (pairs.length) {
         lines.push('', '租车费用差额');
         pairs.forEach(function (pair) {
@@ -541,7 +559,7 @@
         });
         lines.push('');
       }
-      results.querySelectorAll('[data-share-car]').forEach(function (card) {
+      snapshotCards.querySelectorAll('[data-share-car]').forEach(function (card) {
         var fields = card.querySelectorAll('.share-each, .share-gap, .share-totals, .share-note, .share-period-delta-line, .share-period-delta-none, .share-budget-balance');
         var values = Array.from(fields, function (field) { return field.textContent; });
         var name = card.querySelector('.share-name').textContent.replace(/\s+/g, ' ').trim();
@@ -550,28 +568,30 @@
       return lines.join('\n');
     }
 
-    function currentPublicUrl() {
-      return PUBLIC + share.encode(draft);
+    function updateShareButtons() {
+      shareSummaryBtn.disabled = !currentCalculation;
+      budgetOnlyBtn.disabled = budgetCars.length === 0;
     }
 
     function isStale(token) {
       return token !== revision || !shareSummaryBtn.isConnected;
     }
 
-    async function shareBudget() {
+    async function shareBudget(snapshot) {
       var token = ++revision;
-      var url;
+      var url, text;
       try {
-        url = currentPublicUrl();
+        url = PUBLIC + share.encode(snapshot);
+        text = buildSummary(snapshot);
       } catch (err) {
         status.textContent = '请检查预算后重新生成摘要。';
         return;
       }
-      var text = buildSummary();
       summaryFallback.hidden = true;
       summaryTextarea.value = '';
       status.textContent = '';
       shareSummaryBtn.disabled = true;
+      budgetOnlyBtn.disabled = true;
       try {
         if (canNativeShare) {
           try {
@@ -600,7 +620,7 @@
           status.textContent = '摘要和链接已选中，可手动复制。';
         }
       } finally {
-        if (!isStale(token)) shareSummaryBtn.disabled = false;
+        if (!isStale(token)) updateShareButtons();
       }
     }
   }

@@ -284,15 +284,15 @@
   function applyBudgetFilter(container, calc, enabled) {
     // render emits one card per row, in the same order, including unavailable cars.
     var cards = container.querySelectorAll('[data-share-car]');
-    var hits = 0;
+    var matchingCars = [];
     var cheapest = null;
     calc.rows.forEach(function (row, index) {
       var withinBudget = row.usable && row.balance >= 0;
-      if (withinBudget) hits++;
+      if (withinBudget) matchingCars.push(row.car);
       cards[index].hidden = enabled && !withinBudget;
       if (row.usable && (!cheapest || row.each < cheapest.each)) cheapest = row;
     });
-    return { hits: hits, total: calc.rows.length, cheapest: cheapest };
+    return { hits: matchingCars.length, total: calc.rows.length, cheapest: cheapest, cars: matchingCars };
   }
 
   /* ---------- 渲染 ---------- */
