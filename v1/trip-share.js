@@ -310,25 +310,38 @@
     {key: 'depositCents', label: '可退押金'}
   ];
 
-  function chargeGapList(offers) {
-    var list = el('ul', 'gap-list');
+  function chargeGaps(offers) {
+    var pairs = [];
     offers.forEach(function (first, i) {
       for (var j = i + 1; j < offers.length; j++) {
         var second = offers[j];
-        var pair = el('li', 'rental-gap-pair');
-        pair.appendChild(el('h4', '', first.label + ' 相比 ' + second.label));
-        var amounts = el('dl', 'rental-gap-amounts');
-        rentalAmounts.forEach(function (metric) {
+        var amounts = rentalAmounts.map(function (metric) {
           var diff = first.quote[metric.key] - second.quote[metric.key];
-          var text = diff === 0 ? '相同' : (diff > 0 ? '多 ' : '少 ') + money(Math.abs(diff));
-          var row = el('div');
-          row.appendChild(el('dt', '', metric.label));
-          row.appendChild(el('dd', '', text));
-          amounts.appendChild(row);
+          return {
+            label: metric.label,
+            value: diff === 0 ? '相同' : (diff > 0 ? '多 ' : '少 ') + money(Math.abs(diff))
+          };
         });
-        pair.appendChild(amounts);
-        list.appendChild(pair);
+        pairs.push({label: first.label + ' 相比 ' + second.label, amounts: amounts});
       }
+    });
+    return pairs;
+  }
+
+  function chargeGapList(offers) {
+    var list = el('ul', 'gap-list');
+    chargeGaps(offers).forEach(function (comparison) {
+      var pair = el('li', 'rental-gap-pair');
+      pair.appendChild(el('h4', '', comparison.label));
+      var amounts = el('dl', 'rental-gap-amounts');
+      comparison.amounts.forEach(function (amount) {
+        var row = el('div');
+        row.appendChild(el('dt', '', amount.label));
+        row.appendChild(el('dd', '', amount.value));
+        amounts.appendChild(row);
+      });
+      pair.appendChild(amounts);
+      list.appendChild(pair);
     });
     return list;
   }
@@ -485,6 +498,7 @@
     encode: encode,
     decode: decode,
     render: render,
+    chargeGaps: chargeGaps,
     chargeGapList: chargeGapList,
     rentalAmounts: rentalAmounts,
     dateRange: dateRange,

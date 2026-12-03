@@ -531,6 +531,16 @@
       /* 头部上限只写一次 */
       var limitNode = results.querySelector('.share-budget-limit');
       if (limitNode) lines.push(limitNode.textContent);
+      // A forwarded link opens with all cars, independently of the sender's budget filter.
+      var pairs = share.chargeGaps(currentCalculation.rows.filter(function (row) { return row.usable; }));
+      if (pairs.length) {
+        lines.push('', '租车费用差额');
+        pairs.forEach(function (pair) {
+          var amounts = pair.amounts.map(function (amount) { return amount.label + amount.value; });
+          lines.push(pair.label + '：' + amounts.join('，'));
+        });
+        lines.push('');
+      }
       results.querySelectorAll('[data-share-car]').forEach(function (card) {
         var fields = card.querySelectorAll('.share-each, .share-gap, .share-totals, .share-note, .share-period-delta-line, .share-period-delta-none, .share-budget-balance');
         var values = Array.from(fields, function (field) { return field.textContent; });
