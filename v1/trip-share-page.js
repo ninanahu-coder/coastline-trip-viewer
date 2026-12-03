@@ -182,6 +182,13 @@
     summaryFallback.appendChild(summaryTextarea);
     shareBox.appendChild(summaryFallback);
 
+    /* 撤销恢复：次要按钮，平时隐藏，改动后出现 */
+    var restoreBtn = el('button', 'trip-btn trip-btn-secondary trip-restore-btn', '恢复收到的预算');
+    restoreBtn.id = 'restoreBudget';
+    restoreBtn.type = 'button';
+    restoreBtn.hidden = true;
+    editor.appendChild(restoreBtn);
+
     var status = el('p', 'trip-status');
     status.setAttribute('role', 'status');
     shareBox.appendChild(status);
@@ -193,27 +200,44 @@
     results.id = 'shareResults';
     host.appendChild(results);
 
-    peopleInput.addEventListener('input', function () {
-      draft.people = peopleInput.value;
-      refresh();
-    });
+    // Order is fixed for the lifetime of this link, including the fees of hidden cars.
+    var fields = [startInput, endInput, peopleInput].concat(feeInputs.map(function (entry) {
+      return entry.input;
+    }));
+    var receivedValues = fieldValues();
+    var undoValues = null;
 
-    function onDateChange() {
+    function fieldValues() {
+      return fields.map(function (field) { return field.value; });
+    }
+
+    function syncDraftFromInputs() {
       draft.start = startInput.value;
       draft.end = endInput.value;
+      draft.people = peopleInput.value;
+      feeInputs.forEach(function (entry) { entry.car.fees[entry.key] = entry.input.value; });
+    }
+
+    function onManualEdit() {
+      undoValues = null;
+      syncDraftFromInputs();
       refresh();
     }
 
-    startInput.addEventListener('input', onDateChange);
-    endInput.addEventListener('input', onDateChange);
-    startInput.addEventListener('change', onDateChange);
-    endInput.addEventListener('change', onDateChange);
+    fields.forEach(function (field) { field.addEventListener('input', onManualEdit); });
+    startInput.addEventListener('change', onManualEdit);
+    endInput.addEventListener('change', onManualEdit);
 
-    feeInputs.forEach(function (entry) {
-      entry.input.addEventListener('input', function () {
-        entry.car.fees[entry.key] = entry.input.value;
-        refresh();
-      });
+    restoreBtn.addEventListener('click', function () {
+      var undoing = undoValues !== null;
+      var values = undoing ? undoValues : receivedValues;
+      undoValues = undoing ? null : fieldValues();
+      fields.forEach(function (field, index) { field.value = values[index]; });
+      syncDraftFromInputs();
+      refresh();
+      if (!forkBtn.disabled) {
+        status.textContent = undoing ? '已回到刚才的试算。' : '已恢复收到的预算。';
+      }
     });
 
     if (select) {
@@ -233,6 +257,10 @@
     refresh();
 
     function refresh() {
+      restoreBtn.hidden = !undoValues && fields.every(function (field, index) {
+        return field.value === receivedValues[index];
+      });
+      restoreBtn.textContent = undoValues ? '撤销恢复' : '恢复收到的预算';
       /* 每次编辑都让旧的分享反馈失效，避免异步回调写回过期内容 */
       revision += 1;
       shareSummaryBtn.disabled = true;

@@ -76,6 +76,12 @@ h1 { font-size:clamp(25px,4vw,36px); }
 .trip-summary-fallback { display:grid; gap:6px; margin:10px 0; }
 .trip-summary-fallback[hidden] { display:none; }
 .trip-summary-text { width:100%; min-height:8.5em; min-inline-size:0; resize:vertical; line-height:1.6; font-family:inherit; }
+
+/* 恢复 / 撤销恢复：克制的次要按钮，默认隐藏，改动后出现 */
+#tripEditor .trip-restore-btn { background:white; color:#0757a2; border:1px solid #95a9bb; font-weight:600; }
+#tripEditor .trip-restore-btn:hover:not(:disabled) { background:#eff5fb; }
+#tripEditor .trip-restore-btn:active:not(:disabled) { background:#e4ebf2; }
+.trip-restore-btn[hidden] { display:none; }
 @media (max-width:520px) {
   .trip-fork { gap:8px; }
   .trip-fork .trip-btn { flex:1 1 100%; width:100%; }
