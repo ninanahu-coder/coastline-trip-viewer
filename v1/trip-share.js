@@ -245,6 +245,22 @@
     return label + (cents > 0 ? '多 ' : '省 ') + money(Math.abs(cents));
   }
 
+  /* ---------- 预算内筛选 ---------- */
+
+  function applyBudgetFilter(container, calc, enabled) {
+    // render emits one card per row, in the same order, including unavailable cars.
+    var cards = container.querySelectorAll('[data-share-car]');
+    var hits = 0;
+    var cheapest = null;
+    calc.rows.forEach(function (row, index) {
+      var withinBudget = row.usable && row.balance >= 0;
+      if (withinBudget) hits++;
+      cards[index].hidden = enabled && !withinBudget;
+      if (row.usable && (!cheapest || row.each < cheapest.each)) cheapest = row;
+    });
+    return { hits: hits, total: calc.rows.length, cheapest: cheapest };
+  }
+
   /* ---------- 渲染 ---------- */
 
   function el(tag, cls, text) {
@@ -265,6 +281,7 @@
 
     var changed = Boolean(norm.sourceDates);
     var calc = computeBudgets(norm);
+
     // Keep passengers and fees fixed so the comparison isolates the rental dates.
     var sourceCalc = changed ? computeBudgets({
       start: norm.sourceDates.start, end: norm.sourceDates.end,
@@ -385,13 +402,15 @@
       art.appendChild(details);
       container.appendChild(art);
     }
+    return calc;
   }
 
   global.coastTripShare = {
     encode: encode,
     decode: decode,
     render: render,
-    dateRange: dateRange
+    dateRange: dateRange,
+    applyBudgetFilter: applyBudgetFilter
   };
 
   if (typeof module !== 'undefined' && module.exports) {

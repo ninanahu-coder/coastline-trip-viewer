@@ -210,9 +210,38 @@
     editor.appendChild(shareBox);
     host.appendChild(editor);
 
+    /* 结果区：外层只装筛选条与提示，内层由 share.render() 重绘，避免筛选条被清掉 */
     var results = el('div', 'trip-results');
     results.id = 'shareResults';
     host.appendChild(results);
+
+    /* 「只看预算内车辆」筛选条：默认关，仅影响本页展示 */
+    var filterBar = el('div', 'share-filter-bar');
+    var filterInput = el('input', 'share-filter-input');
+    filterInput.id = 'budgetOnlyToggle';
+    filterInput.type = 'checkbox';
+    var filterLabel = el('label', 'share-filter-label', '只看预算内车辆');
+    filterLabel.setAttribute('for', 'budgetOnlyToggle');
+    var filterCount = el('p', 'share-filter-count');
+    filterCount.setAttribute('role', 'status');
+    filterBar.appendChild(filterInput);
+    filterBar.appendChild(filterLabel);
+    filterBar.appendChild(filterCount);
+    results.appendChild(filterBar);
+
+    /* 筛选开且无命中时的提示 */
+    var filterEmpty = el('div', 'share-filter-empty');
+    filterEmpty.hidden = true;
+    filterEmpty.setAttribute('aria-live', 'polite');
+    results.appendChild(filterEmpty);
+
+    /* 车辆卡由这一层渲染，筛选只切换 hidden，不删除卡片 */
+    var carList = el('div', 'trip-car-list');
+    carList.id = 'shareCarList';
+    results.appendChild(carList);
+
+    /* 筛选状态：默认关闭。不写 localStorage，也不改 URL。 */
+    var currentCalculation = null;
 
     // Order is fixed for the lifetime of this link, including the fees of hidden cars.
     var fields = [startInput, endInput, peopleInput, budgetInput].concat(feeInputs.map(function (entry) {
@@ -273,6 +302,7 @@
     refresh();
 
     function refresh() {
+      if (!draft.budgetLimit) filterInput.checked = false;
       restoreBtn.hidden = !undoValues && fields.every(function (field, index) {
         return field.value === receivedValues[index];
       });
@@ -295,7 +325,8 @@
         endInput.setAttribute('aria-invalid', 'true');
         firstError = '取还车日期：' + (dateRes.message || '填写有误');
         dateNote.textContent = '';
-        results.replaceChildren();
+        carList.replaceChildren();
+        clearFilterOutput();
         preview.textContent = '';
         forkBtn.disabled = true;
         status.textContent = firstError;
@@ -343,12 +374,14 @@
       if (firstError) {
         status.textContent = firstError;
         preview.textContent = '';
-        results.replaceChildren();
+        carList.replaceChildren();
+        clearFilterOutput();
         forkBtn.disabled = true;
         return;
       }
 
-      share.render(results, draft);
+      currentCalculation = share.render(carList, draft);
+      applyFilter();
       updatePreview();
       forkBtn.disabled = false;
       shareSummaryBtn.disabled = false;
@@ -356,11 +389,39 @@
 
     function updatePreview() {
       var index = select ? select.selectedIndex : 0;
-      var card = results.querySelectorAll('[data-share-car]')[index];
+      var card = carList.querySelectorAll('[data-share-car]')[index];
       var summary = card && (card.querySelector('.share-each') || card.querySelector('.share-note'));
       var gap = card && card.querySelector('.share-gap');
       preview.textContent = summary ? summary.textContent + (gap ? ' · ' + gap.textContent : '') : '';
     }
+
+    /* ---------- 「只看预算内车辆」筛选 ---------- */
+
+    /* 切换复选框不算编辑：不重算预算、不清草稿链接、不清撤销 */
+    function clearFilterOutput() {
+      currentCalculation = null;
+      filterBar.hidden = true;
+      filterEmpty.hidden = true;
+      filterCount.textContent = '';
+      filterEmpty.textContent = '';
+    }
+
+    function applyFilter() {
+      if (!currentCalculation || currentCalculation.limitCents === null) {
+        clearFilterOutput();
+        return;
+      }
+      filterBar.hidden = false;
+      var state = share.applyBudgetFilter(carList, currentCalculation, filterInput.checked);
+      filterCount.textContent = '预算内 ' + state.hits + ' / ' + state.total + ' 辆车';
+      filterEmpty.hidden = !filterInput.checked || state.hits !== 0;
+      if (filterEmpty.hidden) return;
+      filterEmpty.textContent = state.cheapest
+        ? '最低的是「' + state.cheapest.car.name + '」，每人至少再加 ' + budget.money(-state.cheapest.balance) + '。'
+        : '按当前人数和档期，没有可供比较的车辆。';
+    }
+
+    filterInput.addEventListener('change', applyFilter);
 
     function generate() {
       try {
