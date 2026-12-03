@@ -98,4 +98,5 @@ h1 { font-size:clamp(25px,4vw,36px); }
 .share-filter-input { width:18px; height:18px; accent-color:#0757a2; }
 .share-filter-count { margin-inline-start:auto; color:#495d70; font-size:14px; }
 .share-filter-empty { padding:12px; border-radius:6px; background:#eff5fb; overflow-wrap:anywhere; }
+.share-filter-adjust { display:block; max-width:100%; min-height:44px; margin-top:8px; padding:8px 14px; border:0; border-radius:6px; background:#0757a2; color:white; font:inherit; font-weight:650; cursor:pointer; }
 #shareResults [hidden] { display:none; }

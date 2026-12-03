@@ -419,6 +419,19 @@
       filterEmpty.textContent = state.cheapest
         ? '最低的是「' + state.cheapest.car.name + '」，每人至少再加 ' + budget.money(-state.cheapest.balance) + '。'
         : '按当前人数和档期，没有可供比较的车辆。';
+      if (!state.cheapest) return;
+      var minimum = (state.cheapest.each / 100).toFixed(2);
+      if (!budget.parseCents(minimum).ok) return;
+
+      var adjust = el('button', 'share-filter-adjust', '将每人上限调至 ' + budget.money(state.cheapest.each));
+      adjust.id = 'useMinimumBudget';
+      adjust.type = 'button';
+      adjust.addEventListener('click', function () {
+        budgetInput.value = minimum;
+        onManualEdit();
+        filterInput.focus({preventScroll: true});
+      });
+      filterEmpty.appendChild(adjust);
     }
 
     filterInput.addEventListener('change', applyFilter);
