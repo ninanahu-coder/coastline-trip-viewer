@@ -176,10 +176,15 @@
     /* 设备不支持原生分享时，退回为「复制预算摘要」 */
     shareBox.appendChild(shareSummaryBtn);
 
+    var sharePicker = el('fieldset', 'trip-share-picker');
+    sharePicker.appendChild(el('legend', '', '选择要分享的预算内车辆'));
+    var choices = el('div', 'trip-share-choices');
+    sharePicker.appendChild(choices);
     var budgetOnlyBtn = el('button', 'trip-btn');
     budgetOnlyBtn.id = 'shareWithinBudget';
     budgetOnlyBtn.type = 'button';
-    shareBox.appendChild(budgetOnlyBtn);
+    sharePicker.appendChild(budgetOnlyBtn);
+    shareBox.prepend(sharePicker);
 
     var output = el('div', 'trip-fork-output');
     output.hidden = true;
@@ -261,6 +266,8 @@
     /* 筛选状态：默认关闭。不写 localStorage，也不改 URL。 */
     var currentCalculation = null;
     var budgetCars = [];
+    // Until the first manual choice, keep the original one-click "all within budget" action.
+    var chosenIds = null;
 
     // Order is fixed for the lifetime of this link, including the fees of hidden cars.
     var fields = [startInput, endInput, peopleInput, budgetInput].concat(feeInputs.map(function (entry) {
@@ -321,7 +328,17 @@
     copyBtn.addEventListener('click', copyUrl);
     shareSummaryBtn.addEventListener('click', function () { shareBudget(draft); });
     budgetOnlyBtn.addEventListener('click', function () {
-      if (budgetCars.length) shareBudget(Object.assign({}, draft, {cars: budgetCars}));
+      var selected = selectedBudgetCars();
+      if (selected.length) shareBudget(Object.assign({}, draft, {cars: selected}));
+    });
+    choices.addEventListener('change', function (event) {
+      var input = event.target;
+      if (input.type !== 'checkbox') return;
+      if (chosenIds === null) chosenIds = new Set(budgetCars.map(function (car) { return car.id; }));
+      if (input.checked) chosenIds.add(input.value);
+      else chosenIds.delete(input.value);
+      invalidateSharing();
+      updateShareButtons();
     });
 
     refresh();
@@ -336,15 +353,7 @@
         return field.value === receivedValues[index];
       });
       restoreBtn.textContent = undoValues ? '撤销恢复' : '恢复收到的预算';
-      /* 每次编辑都让旧的分享反馈失效，避免异步回调写回过期内容 */
-      revision += 1;
-      shareSummaryBtn.disabled = true;
-      budgetOnlyBtn.disabled = true;
-      output.hidden = true;
-      urlInput.value = '';
-      status.textContent = '';
-      summaryFallback.hidden = true;
-      summaryTextarea.value = '';
+      invalidateSharing();
 
       var firstError = null;
 
@@ -436,7 +445,8 @@
 
     function clearFilterOutput() {
       budgetCars = [];
-      budgetOnlyBtn.hidden = true;
+      sharePicker.hidden = true;
+      choices.replaceChildren();
       filterBar.hidden = true;
       filterEmpty.hidden = true;
       filterCount.textContent = '';
@@ -462,9 +472,8 @@
       filterBar.hidden = false;
       var state = share.applyBudgetFilter(carList, currentCalculation, filterInput.checked);
       budgetCars = state.cars;
-      budgetOnlyBtn.hidden = false;
-      var action = canNativeShare ? '只分享预算内车辆' : '只复制预算内车辆';
-      budgetOnlyBtn.textContent = action + '（' + state.hits + ' 辆）';
+      sharePicker.hidden = false;
+      renderChoices();
       filterCount.textContent = '预算内 ' + state.hits + ' / ' + state.total + ' 辆车';
       filterEmpty.hidden = !filterInput.checked || state.hits !== 0;
       if (filterEmpty.hidden) return;
@@ -568,9 +577,55 @@
       return lines.join('\n');
     }
 
+    function selectedBudgetCars() {
+      if (chosenIds === null) return budgetCars;
+      return budgetCars.filter(function (car) { return chosenIds.has(car.id); });
+    }
+
+    function renderChoices() {
+      choices.replaceChildren();
+      if (!budgetCars.length) {
+        choices.appendChild(el('p', 'trip-hint', '当前没有符合预算的车辆。'));
+        return;
+      }
+      budgetCars.forEach(function (car) {
+        var row = currentCalculation.rows.find(function (item) { return item.car.id === car.id; });
+        var label = el('label', 'trip-share-choice');
+        var input = el('input');
+        input.type = 'checkbox';
+        input.value = car.id;
+        input.checked = chosenIds === null || chosenIds.has(car.id);
+        label.appendChild(input);
+        label.appendChild(el('span', 'trip-choice-name', row.label));
+        label.appendChild(el('span', 'trip-choice-price', '人均 ' + budget.money(row.each)));
+        choices.appendChild(label);
+      });
+    }
+
+    function invalidateSharing() {
+      /* 每次编辑都让旧的分享反馈失效，避免异步回调写回过期内容 */
+      revision += 1;
+      shareSummaryBtn.disabled = true;
+      budgetOnlyBtn.disabled = true;
+      output.hidden = true;
+      urlInput.value = '';
+      status.textContent = '';
+      summaryFallback.hidden = true;
+      summaryTextarea.value = '';
+    }
+
     function updateShareButtons() {
       shareSummaryBtn.disabled = !currentCalculation;
-      budgetOnlyBtn.disabled = budgetCars.length === 0;
+      var count = selectedBudgetCars().length;
+      budgetOnlyBtn.disabled = count === 0;
+      budgetOnlyBtn.textContent = (canNativeShare ? '分享选中车辆' : '复制选中车辆摘要') + '（' + count + ' 辆）';
+      if (!sharePicker.hidden) {
+        shareSummaryBtn.textContent = canNativeShare ? '分享全部车辆摘要' : '复制全部车辆摘要';
+        forkBtn.textContent = '生成全部车辆链接';
+      } else {
+        shareSummaryBtn.textContent = canNativeShare ? '分享预算摘要' : '复制预算摘要';
+        forkBtn.textContent = '生成我的分享链接';
+      }
     }
 
     function isStale(token) {

@@ -118,3 +118,11 @@ h1 { font-size:clamp(25px,4vw,36px); }
   .rental-gap-amounts > div { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
   .rental-gap-amounts dd { text-align:right; }
 }
+
+#tripEditor .trip-share-picker { flex:1 0 100%; margin:0; padding:0 0 12px; border-bottom:1px solid #d7e1eb; }
+.trip-share-choices { display:grid; gap:4px; margin:6px 0 10px; }
+.trip-share-choice { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; min-height:44px; padding:6px 10px; border:1px solid #d7e1eb; border-radius:6px; cursor:pointer; }
+.trip-share-choice:has(:checked) { background:#eff5fb; border-color:#8eafcb; }
+#tripEditor .trip-share-choice input { width:18px; height:18px; min-height:0; margin:0; accent-color:#0757a2; }
+.trip-choice-name, .trip-choice-price { overflow-wrap:anywhere; }
+.trip-choice-price { color:#104677; font-size:14px; font-variant-numeric:tabular-nums; }
