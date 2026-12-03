@@ -51,6 +51,15 @@ h1 { font-size:clamp(25px,4vw,36px); }
   .trip-date-row { grid-template-columns:minmax(0,1fr); }
 }
 .share-period-pending { color:#8a4b00; }
+.share-period-explain { margin:2px 0 4px; color:#495d70; font-size:14px; line-height:1.6; }
+.share-period-delta { display:grid; gap:2px; padding:8px 10px; border-radius:6px; background:#eff5fb; color:#104677; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.share-period-delta-line { font-weight:650; line-height:1.6; }
+.share-period-delta-note { color:#495d70; font-size:14px; line-height:1.6; }
+.share-period-delta-none { font-weight:500; color:#8a4b00; }
+@media (max-width:520px) {
+  .share-period-delta { padding:8px; }
+  .share-period-delta-line, .share-period-delta-note { overflow-wrap:anywhere; word-break:break-word; }
+}
 .trip-fee-picker { margin:0 0 10px; }
 .trip-fee-picker select { flex:1 1 145px; }
 .trip-fee-group .trip-field { display:grid; grid-template-columns:minmax(90px,1fr) minmax(80px,7rem); margin:6px 0; }

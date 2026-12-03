@@ -220,6 +220,11 @@
     return global.coastRentalBudget.money(cents);
   }
 
+  function priceChange(label, cents) {
+    if (cents === 0) return label + '持平';
+    return label + (cents > 0 ? '多 ' : '省 ') + money(Math.abs(cents));
+  }
+
   /* ---------- 渲染 ---------- */
 
   function el(tag, cls, text) {
@@ -240,10 +245,20 @@
 
     var changed = Boolean(norm.sourceDates);
     var calc = computeBudgets(norm);
+    // Keep passengers and fees fixed so the comparison isolates the rental dates.
+    var sourceCalc = changed ? computeBudgets({
+      start: norm.sourceDates.start, end: norm.sourceDates.end,
+      people: norm.people, cars: norm.cars
+    }) : null;
 
     var head = el('div', 'share-head');
     head.appendChild(el('p', 'share-dates',
       norm.start + ' → ' + norm.end + '（' + calc.days + ' 天，' + calc.people + ' 人）'));
+    if (sourceCalc) {
+      head.appendChild(el('p', 'share-period-explain',
+        '原租期 ' + norm.sourceDates.start + ' → ' + norm.sourceDates.end +
+        '（' + sourceCalc.days + ' 天）。两个租期均按当前人数和费用估算。'));
+    }
     container.appendChild(head);
 
     var usable = calc.rows.filter(function (r) { return r.usable; });
@@ -300,6 +315,22 @@
           '新档期待确认'));
       }
       art.appendChild(el('p', 'share-totals', '行程合计 ' + money(row.total) + '　·　含额外费用 ' + money(row.extras)));
+
+      if (sourceCalc) {
+        var original = sourceCalc.rows[j];
+        var delta = el('div', 'share-period-delta');
+        if (original.usable) {
+          delta.appendChild(el('p', 'share-period-delta-line',
+            '比原租期' + priceChange('整段', row.total - original.total) +
+            ' · ' + priceChange('每人', row.each - original.each)));
+          delta.appendChild(el('p', 'share-period-delta-note',
+            '原租期合计 ' + money(original.total) + ' · 人均 ' + money(original.each)));
+        } else {
+          delta.appendChild(el('p', 'share-period-delta-none', '原档期不可租，无可比预算'));
+        }
+        art.appendChild(delta);
+      }
+
       var details = el('details', 'share-breakdown');
       details.appendChild(el('summary', 'share-breakdown-summary', '费用明细'));
 
