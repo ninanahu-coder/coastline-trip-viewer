@@ -103,3 +103,18 @@ h1 { font-size:clamp(25px,4vw,36px); }
 .share-shorter-note { margin-top:12px; }
 .share-filter-alternative { border:1px solid #95a9bb; background:white; color:#0757a2; }
 #shareResults [hidden] { display:none; }
+
+.share-charge-gaps { padding:10px 14px 2px; color:#142c43; background:#eff5fb; border:1px solid #cbd8e5; border-radius:8px; overflow-wrap:anywhere; }
+.share-charge-gaps h3 { margin:0 0 6px; font-size:17px; }
+.share-charge-gaps .trip-hint { margin:6px 0 10px; }
+.share-charge-gaps .gap-list { padding:0; margin:0; list-style:none; }
+.rental-gap-pair { border-top:1px solid #cbd8e5; padding:9px 0; }
+.rental-gap-pair h4 { margin:0 0 5px; font-size:14px; }
+.rental-gap-amounts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px 12px; margin:0; }
+.rental-gap-amounts dt { color:#495d70; font-size:14px; }
+.rental-gap-amounts dd { margin:0; color:#104677; font-weight:650; font-variant-numeric:tabular-nums; }
+@media (max-width:580px) {
+  .rental-gap-amounts { grid-template-columns:1fr; }
+  .rental-gap-amounts > div { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .rental-gap-amounts dd { text-align:right; }
+}

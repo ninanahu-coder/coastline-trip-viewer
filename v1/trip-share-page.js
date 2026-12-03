@@ -62,6 +62,15 @@
     var dateNote = el('p', 'trip-hint trip-date-note');
     editor.appendChild(dateNote);
 
+    var chargeGaps = el('section', 'share-charge-gaps');
+    chargeGaps.setAttribute('aria-labelledby', 'shareGapTitle');
+    var gapTitle = el('h3', '', '租车费用差额');
+    gapTitle.id = 'shareGapTitle';
+    chargeGaps.appendChild(gapTitle);
+    var gapContent = el('div');
+    chargeGaps.appendChild(gapContent);
+    editor.appendChild(chargeGaps);
+
     var peopleField = el('div', 'trip-field');
     var peopleLabel = el('label', 'trip-label', '同行人数');
     peopleLabel.setAttribute('for', 'editPeople');
@@ -336,8 +345,7 @@
         endInput.setAttribute('aria-invalid', 'true');
         firstError = '取还车日期：' + (dateRes.message || '填写有误');
         dateNote.textContent = '';
-        carList.replaceChildren();
-        clearFilterOutput();
+        clearResults();
         preview.textContent = '';
         forkBtn.disabled = true;
         status.textContent = firstError;
@@ -347,7 +355,7 @@
       endInput.removeAttribute('aria-invalid');
 
       if (draft.start !== sourceDates.start || draft.end !== sourceDates.end) {
-        dateNote.textContent = '共 ' + dateRes.days + ' 天，按分享时的日租价估算。请向出租方确认新档期和报价。';
+        dateNote.textContent = '共 ' + dateRes.days + ' 天，按分享时的费率试算，新档期待确认。';
       } else {
         dateNote.textContent = '共 ' + dateRes.days + ' 天，还车日不计费。';
       }
@@ -385,8 +393,7 @@
       if (firstError) {
         status.textContent = firstError;
         preview.textContent = '';
-        carList.replaceChildren();
-        clearFilterOutput();
+        clearResults();
         forkBtn.disabled = true;
         return;
       }
@@ -409,8 +416,15 @@
     /* ---------- 「只看预算内车辆」筛选 ---------- */
 
     /* 切换复选框不算编辑：不重算预算、不清草稿链接、不清撤销 */
-    function clearFilterOutput() {
+    function clearResults() {
       currentCalculation = null;
+      carList.replaceChildren();
+      gapContent.replaceChildren();
+      chargeGaps.hidden = true;
+      clearFilterOutput();
+    }
+
+    function clearFilterOutput() {
       filterBar.hidden = true;
       filterEmpty.hidden = true;
       filterCount.textContent = '';
@@ -418,7 +432,18 @@
     }
 
     function applyFilter() {
-      if (!currentCalculation || currentCalculation.limitCents === null) {
+      if (!currentCalculation) return;
+      var filtering = currentCalculation.limitCents !== null && filterInput.checked;
+      var offers = currentCalculation.rows.filter(function (row) {
+        return row.usable && (!filtering || row.balance >= 0);
+      });
+      chargeGaps.hidden = currentCalculation.rows.length < 2;
+      if (!chargeGaps.hidden) {
+        gapContent.replaceChildren(offers.length >= 2 ? share.chargeGapList(offers) :
+          el('p', 'trip-hint', filtering ? '预算内可比较的车辆不足两辆。' : '当前档期和人数下，可比较的车辆不足两辆。'));
+      }
+
+      if (currentCalculation.limitCents === null) {
         clearFilterOutput();
         return;
       }

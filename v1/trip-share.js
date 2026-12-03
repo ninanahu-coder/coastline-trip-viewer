@@ -304,6 +304,35 @@
     return node;
   }
 
+  var rentalAmounts = [
+    {key: 'rentalCents', label: '整段租金'},
+    {key: 'pickupCents', label: '取车应付总额'},
+    {key: 'depositCents', label: '可退押金'}
+  ];
+
+  function chargeGapList(offers) {
+    var list = el('ul', 'gap-list');
+    offers.forEach(function (first, i) {
+      for (var j = i + 1; j < offers.length; j++) {
+        var second = offers[j];
+        var pair = el('li', 'rental-gap-pair');
+        pair.appendChild(el('h4', '', first.label + ' 相比 ' + second.label));
+        var amounts = el('dl', 'rental-gap-amounts');
+        rentalAmounts.forEach(function (metric) {
+          var diff = first.quote[metric.key] - second.quote[metric.key];
+          var text = diff === 0 ? '相同' : (diff > 0 ? '多 ' : '少 ') + money(Math.abs(diff));
+          var row = el('div');
+          row.appendChild(el('dt', '', metric.label));
+          row.appendChild(el('dd', '', text));
+          amounts.appendChild(row);
+        });
+        pair.appendChild(amounts);
+        list.appendChild(pair);
+      }
+    });
+    return list;
+  }
+
   function render(container, trip) {
     if (!container) return;
     container.textContent = '';
@@ -338,6 +367,11 @@
     container.appendChild(head);
 
     var usable = calc.rows.filter(function (r) { return r.usable; });
+    var names = calc.rows.map(function (row) { return row.car.name; });
+    calc.rows.forEach(function (row, index) {
+      var name = names[index];
+      row.label = names.indexOf(name) === names.lastIndexOf(name) ? name : name + '（车辆 ' + (index + 1) + '）';
+    });
     var minEach = null;
     for (var i = 0; i < usable.length; i++) {
       if (minEach === null || usable[i].each < minEach) minEach = usable[i].each;
@@ -352,7 +386,7 @@
       art.setAttribute('data-share-car', car.id);
 
       var title = el('div', 'share-car-title');
-      title.appendChild(el('h2', 'share-name', car.name));
+      title.appendChild(el('h2', 'share-name', row.label));
       art.appendChild(title);
 
       if (!car.available && !changed) {
@@ -451,6 +485,8 @@
     encode: encode,
     decode: decode,
     render: render,
+    chargeGapList: chargeGapList,
+    rentalAmounts: rentalAmounts,
     dateRange: dateRange,
     applyBudgetFilter: applyBudgetFilter,
     latestAffordableReturn: latestAffordableReturn
