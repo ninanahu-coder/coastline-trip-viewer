@@ -143,6 +143,16 @@
     forkBtn.disabled = true;
     shareBox.appendChild(forkBtn);
 
+    /* 单步分享预算摘要：与生成链接并列，一步把「摘要 + 可编辑链接」发给同行 */
+    var revision = 0;
+    var canNativeShare = typeof navigator.share === 'function';
+    var shareSummaryBtn = el('button', 'trip-btn trip-btn-secondary', canNativeShare ? '分享预算摘要' : '复制预算摘要');
+    shareSummaryBtn.id = 'shareBudgetSummary';
+    shareSummaryBtn.type = 'button';
+    shareSummaryBtn.disabled = true;
+    /* 设备不支持原生分享时，退回为「复制预算摘要」 */
+    shareBox.appendChild(shareSummaryBtn);
+
     var output = el('div', 'trip-fork-output');
     output.hidden = true;
     var urlLabel = el('label', 'trip-label', '你的分享链接');
@@ -158,6 +168,19 @@
     output.appendChild(urlInput);
     output.appendChild(copyBtn);
     shareBox.appendChild(output);
+
+    /* 剪贴板不可用时的兜底：可选择、只读的多行摘要 */
+    var summaryFallback = el('div', 'trip-summary-fallback');
+    summaryFallback.hidden = true;
+    var summaryFallbackLabel = el('label', 'trip-label', '预算摘要（请手动复制）');
+    summaryFallbackLabel.setAttribute('for', 'budgetSummaryText');
+    var summaryTextarea = el('textarea', 'trip-input trip-summary-text');
+    summaryTextarea.id = 'budgetSummaryText';
+    summaryTextarea.readOnly = true;
+    summaryTextarea.rows = 6;
+    summaryFallback.appendChild(summaryFallbackLabel);
+    summaryFallback.appendChild(summaryTextarea);
+    shareBox.appendChild(summaryFallback);
 
     var status = el('p', 'trip-status');
     status.setAttribute('role', 'status');
@@ -205,13 +228,19 @@
 
     forkBtn.addEventListener('click', generate);
     copyBtn.addEventListener('click', copyUrl);
+    shareSummaryBtn.addEventListener('click', shareBudget);
 
     refresh();
 
     function refresh() {
+      /* 每次编辑都让旧的分享反馈失效，避免异步回调写回过期内容 */
+      revision += 1;
+      shareSummaryBtn.disabled = true;
       output.hidden = true;
       urlInput.value = '';
       status.textContent = '';
+      summaryFallback.hidden = true;
+      summaryTextarea.value = '';
 
       var firstError = null;
 
@@ -270,6 +299,7 @@
       share.render(results, draft);
       updatePreview();
       forkBtn.disabled = false;
+      shareSummaryBtn.disabled = false;
     }
 
     function updatePreview() {
@@ -282,7 +312,7 @@
 
     function generate() {
       try {
-        urlInput.value = PUBLIC + share.encode(draft);
+        urlInput.value = currentPublicUrl();
         output.hidden = false;
         status.textContent = '新链接已生成，可复制给同行人。';
       } catch (err) {
@@ -306,6 +336,73 @@
         })['catch'](fallback);
       } else {
         fallback();
+      }
+    }
+
+    /* ---------- 预算摘要（复用已渲染的 results 卡，不重复预算算法） ---------- */
+
+    function buildSummary() {
+      var lines = ['租车预算估算 · ' + results.querySelector('.share-dates').textContent];
+      results.querySelectorAll('[data-share-car]').forEach(function (card) {
+        var fields = card.querySelectorAll('.share-each, .share-gap, .share-totals, .share-note, .share-period-delta-line, .share-period-delta-none');
+        var values = Array.from(fields, function (field) { return field.textContent; });
+        var name = card.querySelector('.share-name').textContent.replace(/\s+/g, ' ').trim();
+        lines.push(name + '：' + values.join(' · '));
+      });
+      return lines.join('\n');
+    }
+
+    function currentPublicUrl() {
+      return PUBLIC + share.encode(draft);
+    }
+
+    function isStale(token) {
+      return token !== revision || !shareSummaryBtn.isConnected;
+    }
+
+    async function shareBudget() {
+      var token = ++revision;
+      var url;
+      try {
+        url = currentPublicUrl();
+      } catch (err) {
+        status.textContent = '请检查预算后重新生成摘要。';
+        return;
+      }
+      var text = buildSummary();
+      summaryFallback.hidden = true;
+      summaryTextarea.value = '';
+      status.textContent = '';
+      shareSummaryBtn.disabled = true;
+      try {
+        if (canNativeShare) {
+          try {
+            await navigator.share({ title: '同行租车预算', text: text, url: url });
+            if (!isStale(token)) status.textContent = '已打开系统分享菜单。';
+            return;
+          } catch (err) {
+            if (isStale(token)) return;
+            if (err && err.name === 'AbortError') {
+              status.textContent = '已取消分享。';
+              return;
+            }
+          }
+        }
+
+        var message = text + '\n' + url;
+        try {
+          await navigator.clipboard.writeText(message);
+          if (!isStale(token)) status.textContent = '预算摘要和链接已复制。';
+        } catch (err) {
+          if (isStale(token)) return;
+          summaryFallback.hidden = false;
+          summaryTextarea.value = message;
+          summaryTextarea.focus();
+          summaryTextarea.select();
+          status.textContent = '摘要和链接已选中，可手动复制。';
+        }
+      } finally {
+        if (!isStale(token)) shareSummaryBtn.disabled = false;
       }
     }
   }

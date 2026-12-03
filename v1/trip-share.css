@@ -68,3 +68,15 @@ h1 { font-size:clamp(25px,4vw,36px); }
 .trip-fork-output:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; margin:10px 0; }
 .trip-fork-output .trip-label { grid-column:1/-1; }
 .trip-status:not(:empty) { margin-top:6px; }
+
+/* 生成链接 + 分享预算摘要：窄屏可换行，按钮不溢出 */
+.trip-fork { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.trip-fork > .trip-fork-output, .trip-fork > .trip-summary-fallback, .trip-fork > .trip-status { flex:1 1 100%; }
+.trip-fork .trip-btn { flex:0 1 auto; max-width:100%; }
+.trip-summary-fallback { display:grid; gap:6px; margin:10px 0; }
+.trip-summary-fallback[hidden] { display:none; }
+.trip-summary-text { width:100%; min-height:8.5em; min-inline-size:0; resize:vertical; line-height:1.6; font-family:inherit; }
+@media (max-width:520px) {
+  .trip-fork { gap:8px; }
+  .trip-fork .trip-btn { flex:1 1 100%; width:100%; }
+}
