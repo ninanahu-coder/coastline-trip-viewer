@@ -95,6 +95,12 @@
       if (car.weekly !== undefined && (!Number.isSafeInteger(car.weekly) ||
           car.weekly < car.daily || car.weekly > 7 * car.daily)) return null;
 
+      var chargeFields = ['ownerDailyCents', 'ownerOnceCents', 'depositCents'];
+      if (chargeFields.some(function (key) {
+        var amount = car[key];
+        return amount !== undefined && (!Number.isSafeInteger(amount) || amount < 0 || amount > 1000000000);
+      })) return null;
+
       var seats = car.seats;
       if (seats !== null && !(Number.isInteger(seats) && seats > 0)) return null;
 
@@ -119,6 +125,9 @@
           oneOff: fees.oneOff,
           cap: fees.cap
         }
+      });
+      chargeFields.forEach(function (key) {
+        if (car[key] !== undefined) cars[cars.length - 1][key] = car[key];
       });
       if (car.weekly !== undefined) cars[cars.length - 1].weekly = car.weekly;
     }
@@ -205,9 +214,10 @@
       var oneOff = parseFeeCents(fees.oneOff) / 100;
       var cap = fees.cap.trim() === '' ? null : parseFeeCents(fees.cap) / 100;
 
+      var quote = global.coastRentalBudget.quote(car, days);
       var result = global.coastRentalBudget.calculate({
         days: days,
-        baseCost: global.coastRentalBudget.baseRent(car, days),
+        baseCost: quote.rentalCents / 100,
         people: people,
         daily: dailyFee,
         oneOff: oneOff,
@@ -222,6 +232,7 @@
 
       out.push({
         car: car,
+        quote: quote,
         total: Math.round(result.total * 100),
         extras: Math.round(result.extras * 100),
         each: eachCents,
@@ -394,7 +405,12 @@
         art.appendChild(el('p', 'share-note share-period-pending',
           '新档期待确认'));
       }
-      art.appendChild(el('p', 'share-totals', '行程合计 ' + money(row.total) + '　·　含额外费用 ' + money(row.extras)));
+      art.appendChild(el('p', 'share-totals', '行程合计 ' + money(row.total) + '　·　含自填费用 ' + money(row.extras)));
+
+      if (row.quote.depositCents || row.quote.ownerFeesCents) {
+        art.appendChild(el('p', 'share-note', '整段租金 ' + money(row.quote.rentalCents) +
+          ' · 取车应付 ' + money(row.quote.pickupCents) + ' · 其中可退押金 ' + money(row.quote.depositCents)));
+      }
 
       if (sourceCalc) {
         var original = sourceCalc.rows[j];
@@ -414,11 +430,12 @@
       var details = el('details', 'share-breakdown');
       details.appendChild(el('summary', 'share-breakdown-summary', '费用明细'));
 
-      var baseCents = row.total - row.extras;
+      var baseCents = row.quote.baseCents;
       var list = el('ul', 'share-breakdown-list');
       var rate = car.weekly ? '日租 ' + money(Math.round(car.daily * 100)) + '，每 7 天封顶 ' + money(car.weekly * 100) :
         car.daily + ' × ' + calc.days + ' 天';
       list.appendChild(el('li', 'share-line-base', '基础租金（' + rate + '）：' + money(baseCents)));
+      if (row.quote.ownerFeesCents) list.appendChild(el('li', '', '车主必付费用合计：' + money(row.quote.ownerFeesCents)));
       list.appendChild(el('li', 'share-line-daily', '每日附加费：' + money(Math.round(row.dailyFee * 100))));
       list.appendChild(el('li', 'share-line-oneoff', '一次性费用：' + money(Math.round(row.oneOff * 100))));
       list.appendChild(el('li', 'share-line-cap', '封顶：' + (row.cap === null ? '不封顶' : money(Math.round(row.cap * 100)))));

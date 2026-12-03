@@ -42,6 +42,15 @@
     return Math.floor(days / 7) * car.weekly + Math.min((days % 7) * car.daily, car.weekly);
   }
 
+  function quote(car, days) {
+    var baseCents = Math.round(baseRent(car, days) * 100);
+    var ownerFeesCents = (car.ownerDailyCents || 0) * days + (car.ownerOnceCents || 0);
+    var depositCents = car.depositCents || 0;
+    var rentalCents = baseCents + ownerFeesCents;
+    return {baseCents: baseCents, ownerFeesCents: ownerFeesCents, rentalCents: rentalCents,
+      depositCents: depositCents, pickupCents: rentalCents + depositCents};
+  }
+
   function calculate(opts) {
     opts = opts || {};
     var days = Math.floor(Number(opts.days));
@@ -90,5 +99,5 @@
     return res;
   }
 
-  window.coastRentalBudget = {isValidYmd, parseCents, money, baseRent, calculate, validatePeople};
+  window.coastRentalBudget = {isValidYmd, parseCents, money, baseRent, quote, calculate, validatePeople};
 })();
